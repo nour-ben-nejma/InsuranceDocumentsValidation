@@ -1,13 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { Dossier, DocKey } from "@/lib/store";
-
-const API_URL = "http://localhost:8000/dossiers";
+import { Dossier } from "@/lib/store";
+import { getDossiersApiUrl } from "@/lib/settings";
 
 export function useDossiers() {
   return useQuery({
     queryKey: ["dossiers"],
     queryFn: async (): Promise<Dossier[]> => {
-      const res = await fetch(API_URL);
+      const res = await fetch(getDossiersApiUrl());
       if (!res.ok) throw new Error("Failed to fetch dossiers");
       return res.json();
     },
@@ -18,7 +17,7 @@ export function useDossier(id: string) {
   return useQuery({
     queryKey: ["dossier", id],
     queryFn: async (): Promise<Dossier> => {
-      const res = await fetch(`${API_URL}/${id}`);
+      const res = await fetch(`${getDossiersApiUrl()}/${id}`);
       if (!res.ok) throw new Error("Failed to fetch dossier");
       return res.json();
     },
@@ -31,7 +30,7 @@ export function useCreateDossier() {
   return useMutation({
     mutationFn: async ({ client, numero }: { client: string; numero?: string }) => {
       const payload = numero?.trim() ? { client, numero: numero.trim() } : { client };
-      const res = await fetch(API_URL, {
+      const res = await fetch(getDossiersApiUrl(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -58,7 +57,7 @@ export function useUploadDocument() {
       file?: File;
     }) => {
       if (!file) {
-        const res = await fetch(`${API_URL}/${id}/documents/${docKey}/unavailable`, {
+        const res = await fetch(`${getDossiersApiUrl()}/${id}/documents/${docKey}/unavailable`, {
           method: "POST",
         });
         if (!res.ok) throw new Error("Failed to mark unavailable");
@@ -68,7 +67,7 @@ export function useUploadDocument() {
       const formData = new FormData();
       formData.append("file", file);
 
-      const res = await fetch(`${API_URL}/${id}/documents/${docKey}`, {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}/documents/${docKey}`, {
         method: "POST",
         body: formData,
       });
@@ -86,7 +85,7 @@ export function useDeleteDocument() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async ({ id, docKey }: { id: string; docKey: string }) => {
-      const res = await fetch(`${API_URL}/${id}/documents/${docKey}`, {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}/documents/${docKey}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete document");
@@ -103,7 +102,7 @@ export function useDeleteDossier() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`${API_URL}/${id}`, {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}`, {
         method: "DELETE",
       });
       if (!res.ok) throw new Error("Failed to delete dossier");
@@ -119,7 +118,7 @@ export function useAnalyzeDossier() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`${API_URL}/${id}/analyse`, {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}/analyse`, {
         method: "POST",
       });
       if (!res.ok) throw new Error("Failed to analyze dossier");
@@ -145,7 +144,7 @@ export function useSaveExtracted() {
       docKey: string;
       fields: Record<string, string>;
     }) => {
-      const res = await fetch(`${API_URL}/${id}/extracted`, {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}/extracted`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ doc_key: docKey, fields }),
@@ -164,7 +163,7 @@ export function useReanalyseDossier() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: async (id: string) => {
-      const res = await fetch(`${API_URL}/${id}/reanalyse`, {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}/reanalyse`, {
         method: "POST",
       });
       if (!res.ok) {
@@ -182,5 +181,5 @@ export function useReanalyseDossier() {
 
 /** Build the URL to view a document in the browser */
 export function getDocumentViewUrl(dossierId: string, docKey: string): string {
-  return `${API_URL}/${dossierId}/documents/${docKey}/view`;
+  return `${getDossiersApiUrl()}/${dossierId}/documents/${docKey}/view`;
 }

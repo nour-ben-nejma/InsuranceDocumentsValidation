@@ -22,6 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { countUploaded, type Dossier } from "@/lib/store";
+import { getApiBaseUrl } from "@/lib/settings";
 import { StatusBadge } from "@/components/status-badge";
 import { useDossiers } from "@/hooks/use-dossiers";
 
@@ -75,7 +76,7 @@ function Dashboard() {
             <h2 className="text-lg font-semibold">Impossible de contacter le serveur</h2>
             <p className="text-sm text-muted-foreground mt-1">
               Vérifiez que le backend FastAPI tourne sur{" "}
-              <code className="bg-muted px-1 rounded">http://localhost:8000</code>
+              <code className="bg-muted px-1 rounded">{getApiBaseUrl()}</code>
             </p>
           </Card>
         </div>

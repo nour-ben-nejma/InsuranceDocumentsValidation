@@ -31,8 +31,8 @@ def run_extraction_flow_attestation(image: Image.Image) -> tuple:
     Extrait les donnees d'une attestation d'assurance tunisienne.
     """
     parsed, raw, _ = query_qwen(
-        image, PROMPT_ATTESTATION, max_tokens=400,
-        resolution_limit=900, label="attestation"
+        image, PROMPT_ATTESTATION, max_tokens=220,
+        resolution_limit=640, label="attestation"
     )
 
     if parsed:

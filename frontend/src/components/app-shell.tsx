@@ -7,7 +7,8 @@ import {
   ShieldCheck,
   UserCircle2,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { DEFAULT_SETTINGS, useSettingsStore } from "@/lib/settings";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -18,6 +19,16 @@ const navItems = [
 
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const [mounted, setMounted] = useState(false);
+  const storedAgentName = useSettingsStore((s) => s.agentName);
+  const storedAgency = useSettingsStore((s) => s.agency);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  const agentName = (mounted ? storedAgentName : DEFAULT_SETTINGS.agentName) || "Agent";
+  const agency = mounted ? storedAgency : DEFAULT_SETTINGS.agency;
 
   return (
     <div className="flex h-screen w-screen bg-background text-foreground overflow-hidden">
@@ -74,9 +85,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right leading-tight">
-              <div className="text-sm font-medium">Ben Nejma Nour</div>
+              <div className="text-sm font-medium">{agentName}</div>
               <div className="text-[11px] text-muted-foreground">
-                Agent · Agence Tunis Centre
+                {agency ? `Agent · Agence ${agency}` : "Agent"}
               </div>
             </div>
             <div className="h-9 w-9 rounded-full bg-primary/10 text-primary flex items-center justify-center">
