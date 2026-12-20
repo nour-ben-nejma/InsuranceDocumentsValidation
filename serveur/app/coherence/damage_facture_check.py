@@ -104,120 +104,72 @@ def build_damage_mapping(normalized_dossier: Dict[str, Any]) -> List[Dict[str, A
             visible_pieces = []
             
     for zone, keywords in VEHICLE_ZONES.items():
-        # 1. Déclaré (Constat)
-        declared = False
-        if any(kw in degats_constat for kw in keywords) or any(kw in choc_constat for kw in keywords):
-            declared = True
-            
-        # 2. Facturé (Facture)
+        # 1. Facturé (Facture)
         invoiced = False
         montant = 0.0
         for p_norm, p_price in normalized_produits:
             if any(kw in p_norm for kw in keywords):
                 invoiced = True
                 montant += p_price
-                
-        # 3. Visible (Photos) - None si pas de photos, sinon bool
+
+        # 2. Visible (Photos) - None si pas de photos, sinon bool
         visible = None
         if visible_pieces is not None:
             # Recherche exacte de la zone dans la liste renvoyée par le VLM
             visible = zone in visible_pieces
 
-        # Détermination de la cohérence de la ligne
+        # Détermination de la cohérence de la ligne (Visuel vs Facturé uniquement)
         ok = True
         if invoiced:
-            if not declared:
-                if visible is False:
-                    # Facturé alors que non déclaré ET non visible -> Cas de fraude potentiel !
-                    ok = False
-                elif visible is True:
-                    # Facturé et visible, mais oublié sur le constat -> anomalie de déclaration
-                    ok = False
-                elif visible is None:
-                    # Pas de photos : règle de repli textuelle classique
-                    ok = False
-        elif visible is True and not declared:
-            # Visible mais non déclaré ni facturé
+            if visible is False:
+                # Facturé alors que non visible sur les photos -> anomalie potentielle
+                ok = False
+        elif visible is True:
+            # Visible sur les photos mais non facturé
             ok = False
 
-        # On affiche la ligne dans le tableau si elle est déclarée, facturée ou visible
-        if declared or invoiced or (visible is True):
+        # On affiche la ligne dans le tableau si elle est facturée ou visible
+        if invoiced or (visible is True):
             mapping.append({
                 "zone": zone,
-                "declared": declared,
+                "declared": False,
                 "invoiced": invoiced,
                 "visible": visible,  # bool ou None
                 "montant": montant if montant > 0 else None,
                 "ok": ok
             })
-            
+
     return mapping
 
 def check_damages_coherence(normalized_dossier: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
-    Génère les anomalies de cohérence dommages (constat vs facture vs photos).
+    Génère les anomalies de cohérence dommages (photos vs facture uniquement).
     """
     anomalies: List[Dict[str, Any]] = []
     mapping = build_damage_mapping(normalized_dossier)
-    
-    # Savoir si les photos ont été soumises
-    has_photos = normalized_dossier.get("photos_degats") is not None
-    
+
     for item in mapping:
         zone = item["zone"]
-        declared = item["declared"]
         invoiced = item["invoiced"]
-        visible = item["visible"] # bool ou None
-        
-        if invoiced and not declared:
-            if has_photos:
-                if visible is False:
-                    msg = (f"Suspicion de sur-facturation sur '{zone}' : composant facturé "
-                           f"alors qu'aucun dégât n'est déclaré sur le constat ET qu'aucun dégât n'est visible sur les photos.")
-                    anomalies.append({
-                        "rule": "surfacturation_degat_non_visible",
-                        "severity": "majeure",
-                        "message": msg,
-                        "detail": msg
-                    })
-                elif visible is True:
-                    msg = (f"Le composant '{zone}' est facturé et visiblement endommagé sur les photos, "
-                           f"mais il n'a pas été déclaré sur le constat amiable.")
-                    anomalies.append({
-                        "rule": "degat_facture_visible_non_declare",
-                        "severity": "majeure",
-                        "message": msg,
-                        "detail": msg
-                    })
-                else:
-                    # Cas théoriquement impossible si has_photos est True, mais par sécurité
-                    msg = (f"Le composant '{zone}' est facturé alors qu'aucun dégât "
-                           f"n'a été déclaré à cet endroit sur le constat.")
-                    anomalies.append({
-                        "rule": "degat_facture_non_declare",
-                        "severity": "majeure",
-                        "message": msg,
-                        "detail": msg
-                    })
-            else:
-                # Repli classique sans photos
-                msg = (f"Le composant '{zone}' est réparé/facturé alors qu'aucun "
-                       f"dégât n'a été déclaré à cet endroit sur le constat.")
-                anomalies.append({
-                    "rule": "degat_facture_non_declare",
-                    "severity": "majeure",
-                    "message": msg,
-                    "detail": msg
-                })
-                
-        elif visible is True and not declared and not invoiced:
-            msg = (f"Dégât non déclaré : un dégât sur '{zone}' est visible sur les photos "
-                   f"du véhicule, mais n'est ni mentionné dans le constat ni facturé.")
+        visible = item["visible"]  # bool ou None
+
+        if invoiced and visible is False:
+            msg = (f"Suspicion de sur-facturation sur '{zone}' : composant facturé "
+                   f"alors qu'aucun dégât n'est visible sur les photos.")
             anomalies.append({
-                "rule": "degat_visible_non_declare",
+                "rule": "surfacturation_degat_non_visible",
+                "severity": "majeure",
+                "message": msg,
+                "detail": msg
+            })
+        elif visible is True and not invoiced:
+            msg = (f"Dégât non facturé : un dégât sur '{zone}' est visible sur les photos "
+                   f"du véhicule, mais n'apparaît pas sur la facture.")
+            anomalies.append({
+                "rule": "degat_visible_non_facture",
                 "severity": "mineure",
                 "message": msg,
                 "detail": msg
             })
-            
+
     return anomalies

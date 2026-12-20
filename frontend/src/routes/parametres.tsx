@@ -21,7 +21,7 @@ function Parametres() {
         <Card className="p-6 space-y-5">
           <div className="space-y-2">
             <Label>Nom de l'agent</Label>
-            <Input defaultValue="Sami Trabelsi" />
+            <Input defaultValue="Ben Nejma Nour" />
           </div>
           <div className="space-y-2">
             <Label>Agence</Label>

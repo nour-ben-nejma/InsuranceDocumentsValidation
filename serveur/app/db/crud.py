@@ -1,11 +1,33 @@
+import re
 import time
 import uuid
+from datetime import datetime
 from sqlalchemy.orm import Session
 from app.db.database import DossierDB
 from app.models.dossier_schema import DossierCreate, DocState
 
+def generate_dossier_numero(db: Session) -> str:
+    """Generate a unique dossier number with format DOS-YYYYMMDD-NNN."""
+    date_str = datetime.now().strftime("%Y%m%d")
+    prefix = f"DOS-{date_str}-"
+    existing = (
+        db.query(DossierDB.numero)
+        .filter(DossierDB.numero.like(f"{prefix}%"))
+        .all()
+    )
+    max_seq = 0
+    pattern = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+    for (num,) in existing:
+        if not num:
+            continue
+        m = pattern.match(num.strip())
+        if m:
+            max_seq = max(max_seq, int(m.group(1)))
+    return f"{prefix}{max_seq + 1:03d}"
+
 def create_dossier(db: Session, dossier: DossierCreate):
     dossier_id = str(uuid.uuid4())
+    numero = dossier.numero.strip() if dossier.numero and dossier.numero.strip() else generate_dossier_numero(db)
     empty_docs = {
         "carte_grise": {},
         "cin": {},
@@ -13,12 +35,11 @@ def create_dossier(db: Session, dossier: DossierCreate):
         "constat": {},
         "facture": {},
         "permis": {},
-        "photos_degats": {}
     }
     db_dossier = DossierDB(
         id=dossier_id,
-        numero=dossier.numero,
-        client=dossier.client,
+        numero=numero,
+        client=dossier.client.strip(),
         createdAt=int(time.time() * 1000),
         status="brouillon",
         docs=empty_docs,

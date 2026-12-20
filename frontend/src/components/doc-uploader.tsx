@@ -31,12 +31,15 @@ export function DocUploader({
   state = {},
   isUploading = false,
   onChange,
+  onDelete,
 }: {
   docKey: DocKey;
   state?: DocState;
   isUploading?: boolean;
   /** Pass `undefined` to mark as unavailable, or a `File` to upload it. */
   onChange: (file?: File) => void;
+  /** Delete the uploaded file or clear the unavailable state so it can be edited again. */
+  onDelete: () => void;
 }) {
   const meta = DOC_META[docKey];
   const Icon = iconMap[meta.icon as keyof typeof iconMap];
@@ -68,7 +71,7 @@ export function DocUploader({
         const f = e.dataTransfer.files?.[0];
         if (f) handleFile(f);
       }}
-      className={`relative rounded-lg border transition-colors p-5 ${
+      className={`relative flex flex-col items-center justify-center text-center rounded-lg border transition-colors p-5 min-w-0 overflow-hidden ${
         uploaded
           ? "border-success/40 bg-success/5"
           : unavailable
@@ -83,98 +86,131 @@ export function DocUploader({
           <Loader2 className="h-5 w-5 animate-spin text-primary" />
         </div>
       )}
-      <div className="flex items-start gap-4">
-        <div
-          className={`h-10 w-10 shrink-0 rounded-md flex items-center justify-center ${
-            uploaded
-              ? "bg-success/15 text-success"
-              : unavailable
-                ? "bg-warning/15 text-warning-foreground"
-                : "bg-muted text-primary"
-          }`}
-        >
-          <Icon className="h-5 w-5" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center justify-between gap-2">
-            <div className="font-medium text-sm">{meta.label}</div>
-            {uploaded && <CheckCircle2 className="h-4 w-4 text-success" />}
-          </div>
 
-          {uploaded ? (
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <div className="min-w-0">
-                <div className="text-sm truncate">{state.fileName}</div>
-                <div className="text-xs text-muted-foreground">
-                  {formatSize(state.fileSize ?? 0)}
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onChange(undefined)}
-                className="text-muted-foreground hover:text-destructive p-1"
-                aria-label="Supprimer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : unavailable ? (
-            <div className="mt-2 flex items-center justify-between gap-2">
-              <div className="text-sm text-muted-foreground italic">
-                Marqué comme non disponible
-              </div>
-              <button
-                type="button"
-                onClick={() => onChange(undefined)}
-                className="text-muted-foreground hover:text-foreground p-1"
-                aria-label="Annuler"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          ) : (
-            <>
-              <p className="text-xs text-muted-foreground mt-1">
-                Glissez-déposez ou parcourez · PDF, JPG, PNG · 10 Mo max
-              </p>
-              <div className="mt-3 flex gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => inputRef.current?.click()}
-                  disabled={isUploading}
-                >
-                  <UploadCloud className="h-3.5 w-3.5 mr-1.5" />
-                  Parcourir
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  className="text-muted-foreground"
-                  onClick={() => onChange(undefined)}
-                  disabled={isUploading}
-                >
-                  <Ban className="h-3.5 w-3.5 mr-1.5" />
-                  Non disponible
-                </Button>
-              </div>
-            </>
-          )}
+      {uploaded && (
+        <CheckCircle2 className="h-4 w-4 text-success absolute top-3 right-3" />
+      )}
 
-          <input
-            ref={inputRef}
-            type="file"
-            accept=".pdf,image/*"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) handleFile(f);
-              e.target.value = "";
-            }}
-          />
-        </div>
+      <div
+        className={`h-10 w-10 shrink-0 rounded-md flex items-center justify-center mb-3 ${
+          uploaded
+            ? "bg-success/15 text-success"
+            : unavailable
+              ? "bg-warning/15 text-warning-foreground"
+              : "bg-muted text-primary"
+        }`}
+      >
+        <Icon className="h-5 w-5" />
+      </div>
+
+      <div className="w-full min-w-0">
+        <div className="font-medium text-sm">{meta.label}</div>
+
+        {uploaded ? (
+          <>
+            <div className="mt-1.5 text-sm truncate px-2" title={safeState.fileName}>
+              {safeState.fileName}
+            </div>
+            <div className="text-xs text-muted-foreground">
+              {formatSize(safeState.fileSize ?? 0)}
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => inputRef.current?.click()}
+                disabled={isUploading}
+              >
+                <UploadCloud className="h-3.5 w-3.5 mr-1.5" />
+                Modifier
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-muted-foreground hover:text-destructive hover:bg-destructive/10"
+                onClick={onDelete}
+                disabled={isUploading}
+              >
+                <X className="h-3.5 w-3.5 mr-1.5" />
+                Supprimer
+              </Button>
+            </div>
+          </>
+        ) : unavailable ? (
+          <>
+            <div className="mt-1.5 text-xs text-muted-foreground italic">
+              Marqué comme non disponible
+            </div>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => inputRef.current?.click()}
+                disabled={isUploading}
+              >
+                <UploadCloud className="h-3.5 w-3.5 mr-1.5" />
+                Charger
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-muted-foreground hover:text-foreground"
+                onClick={onDelete}
+                disabled={isUploading}
+              >
+                <X className="h-3.5 w-3.5 mr-1.5" />
+                Annuler
+              </Button>
+            </div>
+          </>
+        ) : (
+          <>
+            <p className="text-xs text-muted-foreground mt-1">
+              Glissez-déposez ou parcourez
+              <br />
+              PDF, JPG, PNG · 10 Mo max
+            </p>
+            <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => inputRef.current?.click()}
+                disabled={isUploading}
+              >
+                <UploadCloud className="h-3.5 w-3.5 mr-1.5" />
+                Parcourir
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="text-muted-foreground"
+                onClick={() => onChange(undefined)}
+                disabled={isUploading}
+              >
+                <Ban className="h-3.5 w-3.5 mr-1.5" />
+                Non disponible
+              </Button>
+            </div>
+          </>
+        )}
+
+        <input
+          ref={inputRef}
+          type="file"
+          accept=".pdf,image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) handleFile(f);
+            e.target.value = "";
+          }}
+        />
       </div>
     </div>
   );

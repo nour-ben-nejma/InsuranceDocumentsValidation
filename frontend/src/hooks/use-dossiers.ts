@@ -29,11 +29,12 @@ export function useDossier(id: string) {
 export function useCreateDossier() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async ({ numero, client }: { numero: string; client: string }) => {
+    mutationFn: async ({ client, numero }: { client: string; numero?: string }) => {
+      const payload = numero?.trim() ? { client, numero: numero.trim() } : { client };
       const res = await fetch(API_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ numero, client }),
+        body: JSON.stringify(payload),
       });
       if (!res.ok) throw new Error("Failed to create dossier");
       return res.json() as Promise<Dossier>;

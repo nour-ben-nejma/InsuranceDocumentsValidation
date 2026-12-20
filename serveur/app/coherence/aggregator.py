@@ -58,14 +58,16 @@ def aggregate_report(raw_extracted: Dict[str, Dict[str, Any]], is_normalized: bo
             values["attestation"] = attest_nom
             docs.append("attestation")
             
-        # Check if they match loosely
+        # Check if all comparable pairs match (ignore only mixed-script pairs)
         ok = True
         if len(docs) > 1:
             from app.coherence.identity_check import _names_match
-            base = values[docs[0]]
-            for d in docs[1:]:
-                if not _names_match(base, values[d]):
-                    ok = False
+            for i in range(len(docs)):
+                for j in range(i + 1, len(docs)):
+                    if not _names_match(values[docs[i]], values[docs[j]]):
+                        ok = False
+                        break
+                if not ok:
                     break
                     
         comparisons.append({
@@ -102,10 +104,11 @@ def aggregate_report(raw_extracted: Dict[str, Dict[str, Any]], is_normalized: bo
         if attest_immat: immat_list.append(str(attest_immat))
         
         if len(immat_list) > 1:
-            n1 = re.sub(r"[^A-Za-z0-9]", "", immat_list[0]).upper()
+            from app.coherence.identity_check import normalize_immatriculation
+            n1 = normalize_immatriculation(immat_list[0])
             for i in immat_list[1:]:
-                n2 = re.sub(r"[^A-Za-z0-9]", "", i).upper()
-                if n1 != n2:
+                n2 = normalize_immatriculation(i)
+                if n1 and n2 and n1 != n2:
                     ok = False
                     break
                 

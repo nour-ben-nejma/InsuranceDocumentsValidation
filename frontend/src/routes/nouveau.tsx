@@ -1,5 +1,5 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/app-shell";
 import { Button } from "@/components/ui/button";
@@ -7,28 +7,60 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card } from "@/components/ui/card";
 import { Loader2, ArrowLeft } from "lucide-react";
-import { Link } from "@tanstack/react-router";
-import { useCreateDossier } from "@/hooks/use-dossiers";
+import { useCreateDossier, useDossiers } from "@/hooks/use-dossiers";
 
 export const Route = createFileRoute("/nouveau")({
   component: NouveauDossier,
 });
 
+function formatTodayPrefix() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `DOS-${y}${m}${d}-`;
+}
+
 function NouveauDossier() {
   const navigate = useNavigate();
+  const { data: dossiers } = useDossiers();
   const createMutation = useCreateDossier();
   const [numero, setNumero] = useState("");
+  const [numeroEdited, setNumeroEdited] = useState(false);
   const [client, setClient] = useState("");
+
+  const suggestedNumero = useMemo(() => {
+    const prefix = formatTodayPrefix();
+    let maxSeq = 0;
+    for (const d of dossiers ?? []) {
+      if (d.numero?.startsWith(prefix)) {
+        const suffix = d.numero.slice(prefix.length);
+        if (/^\d+$/.test(suffix)) {
+          maxSeq = Math.max(maxSeq, Number(suffix));
+        }
+      }
+    }
+    return `${prefix}${String(maxSeq + 1).padStart(3, "0")}`;
+  }, [dossiers]);
+
+  useEffect(() => {
+    if (!numeroEdited) {
+      setNumero(suggestedNumero);
+    }
+  }, [suggestedNumero, numeroEdited]);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!numero.trim() || !client.trim()) {
-      toast.error("Veuillez renseigner le numéro de dossier et le nom du client.");
+    if (!client.trim()) {
+      toast.error("Veuillez renseigner le nom du client.");
       return;
     }
     try {
-      const dossier = await createMutation.mutateAsync({ numero: numero.trim(), client: client.trim() });
-      toast.success("Dossier créé");
+      const dossier = await createMutation.mutateAsync({
+        client: client.trim(),
+        numero: numero.trim() || undefined,
+      });
+      toast.success(`Dossier ${dossier.numero} créé`);
       navigate({ to: "/dossier/$id", params: { id: dossier.id } });
     } catch {
       toast.error("Erreur lors de la création du dossier. Le serveur est-il démarré ?");
@@ -47,7 +79,7 @@ function NouveauDossier() {
         </Link>
         <h1 className="text-2xl font-semibold tracking-tight">Nouveau dossier</h1>
         <p className="text-sm text-muted-foreground mt-1 mb-8">
-          Renseignez les informations de base. Vous pourrez ensuite charger les documents.
+          Le numéro de dossier est pré-rempli automatiquement (modifiable). Renseignez le nom du client.
         </p>
 
         <Card className="p-6">
@@ -56,11 +88,17 @@ function NouveauDossier() {
               <Label htmlFor="numero">Numéro de dossier</Label>
               <Input
                 id="numero"
-                placeholder="Ex: DOS-2025-00842"
+                placeholder={suggestedNumero}
                 value={numero}
-                onChange={(e) => setNumero(e.target.value)}
+                onChange={(e) => {
+                  setNumeroEdited(true);
+                  setNumero(e.target.value);
+                }}
                 maxLength={40}
               />
+              <p className="text-xs text-muted-foreground">
+                Généré automatiquement, vous pouvez le modifier si besoin.
+              </p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="client">Nom du client</Label>
@@ -70,6 +108,7 @@ function NouveauDossier() {
                 value={client}
                 onChange={(e) => setClient(e.target.value)}
                 maxLength={80}
+                autoFocus
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">

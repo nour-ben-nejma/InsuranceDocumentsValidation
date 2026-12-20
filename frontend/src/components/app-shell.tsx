@@ -74,7 +74,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
           <div className="flex items-center gap-3">
             <div className="text-right leading-tight">
-              <div className="text-sm font-medium">Sami Trabelsi</div>
+              <div className="text-sm font-medium">Ben Nejma Nour</div>
               <div className="text-[11px] text-muted-foreground">
                 Agent · Agence Tunis Centre
               </div>

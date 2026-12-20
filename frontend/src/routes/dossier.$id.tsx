@@ -113,6 +113,17 @@ function DossierPage() {
   const requiredKeys: DocKey[] = ["carte_grise", "cin", "attestation", "constat", "facture", "permis"];
   const requiredUploaded = requiredKeys.filter((k) => dossier.docs[k]?.fileName || dossier.docs[k]?.unavailable).length;
   const canAnalyze = requiredUploaded === 6 && !analyzing;
+  const photoKeys = Object.keys(dossier.docs)
+    .filter((k) => k.startsWith("photos_degats") && !!dossier.docs[k]?.fileName)
+    .sort();
+  const getNextPhotoIndex = () => {
+    let maxIndex = 0;
+    for (const k of photoKeys) {
+      const m = /^photos_degats_(\d+)$/.exec(k);
+      if (m) maxIndex = Math.max(maxIndex, Number(m[1]));
+    }
+    return maxIndex + 1;
+  };
 
   const runAnalysis = async () => {
     try {
@@ -139,18 +150,84 @@ function DossierPage() {
     }
   };
 
-  const handleDeleteDoc = async (docKey: DocKey) => {
-    if (!confirm(`Supprimer le document "${DOC_META[docKey].label}" ?`)) return;
+  const handleDeleteDoc = async (docKey: string) => {
+    const label = docKey.startsWith("photos_degats")
+      ? dossier.docs[docKey]?.fileName || "cette photo"
+      : DOC_META[docKey as DocKey]?.label ?? docKey;
+    if (!confirm(`Supprimer "${label}" ?`)) return;
     try {
       await deleteDocMutation.mutateAsync({ id: dossier.id, docKey });
-      toast.success("Document supprimé.");
+      toast.success(docKey.startsWith("photos_degats") ? "Photo supprimée." : "Document supprimé.");
     } catch {
       toast.error("Erreur lors de la suppression du document.");
     }
   };
 
-  const handleReplaceDoc = (docKey: DocKey) => {
+  const handleReplaceDoc = (docKey: string) => {
     replaceInputRefs.current[docKey]?.click();
+  };
+
+  const renderPhotoCard = (k: string) => {
+    const photoState = dossier.docs[k] || {};
+    const isDeleting =
+      deleteDocMutation.isPending &&
+      (deleteDocMutation.variables as { docKey: string })?.docKey === k;
+    const isUploading =
+      uploadMutation.isPending && uploadMutation.variables?.docKey === k;
+    return (
+      <div key={k} className="relative rounded-md border overflow-hidden bg-card">
+        <input
+          ref={(el) => {
+            replaceInputRefs.current[k] = el;
+          }}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            if (file) {
+              uploadMutation.mutate(
+                { id: dossier.id, docKey: k, file },
+                {
+                  onSuccess: () => toast.success("Photo modifiée."),
+                  onError: () => toast.error("Erreur lors de la modification de la photo."),
+                }
+              );
+            }
+            e.target.value = "";
+          }}
+        />
+        {(isDeleting || isUploading) && (
+          <div className="absolute inset-0 bg-background/70 flex items-center justify-center z-10">
+            <Loader2 className="h-4 w-4 animate-spin text-primary" />
+          </div>
+        )}
+        <div className="flex items-center gap-2 px-3 py-2">
+          <Camera className="h-4 w-4 text-muted-foreground shrink-0" />
+          <span className="text-xs truncate flex-1" title={photoState.fileName ?? k}>
+            {photoState.fileName ?? k}
+          </span>
+          <button
+            type="button"
+            onClick={() => handleReplaceDoc(k)}
+            className="text-muted-foreground hover:text-primary p-1 rounded hover:bg-muted transition-colors shrink-0"
+            title="Modifier cette photo"
+            aria-label="Modifier cette photo"
+          >
+            <Pencil className="h-3.5 w-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => handleDeleteDoc(k)}
+            className="text-muted-foreground hover:text-destructive p-1 rounded hover:bg-destructive/10 transition-colors shrink-0"
+            title="Supprimer cette photo"
+            aria-label="Supprimer cette photo"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      </div>
+    );
   };
 
   return (
@@ -334,9 +411,34 @@ function DossierPage() {
                                 </div>
                               </>
                             ) : isUnavailable ? (
-                              <p className="text-xs text-muted-foreground italic">
-                                Marqué comme non disponible
-                              </p>
+                              <>
+                                <p className="text-xs text-muted-foreground italic mb-3">
+                                  Marqué comme non disponible
+                                </p>
+                                <div className="flex gap-2 flex-wrap">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReplaceDoc(k)}
+                                    className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border bg-card hover:bg-muted transition-colors"
+                                  >
+                                    <UploadCloud className="h-3.5 w-3.5" />
+                                    Charger
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      deleteDocMutation.mutate(
+                                        { id: dossier.id, docKey: k },
+                                        { onError: () => toast.error("Erreur lors de la suppression du document.") }
+                                      )
+                                    }
+                                    className="inline-flex items-center gap-1 text-xs px-2 py-1 rounded border bg-card hover:bg-muted transition-colors"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                    Annuler
+                                  </button>
+                                </div>
+                              </>
                             ) : (
                               <button
                                 type="button"
@@ -359,12 +461,11 @@ function DossierPage() {
                       <div className="flex items-center gap-2">
                         <Camera className="h-4 w-4 text-primary" />
                         <span className="text-sm font-medium">Photos des dégâts</span>
-                        {(() => {
-                          const n = Object.keys(dossier.docs).filter((k) => k.startsWith("photos_degats")).length;
-                          return n > 0 ? (
-                            <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">{n} photo{n > 1 ? "s" : ""}</span>
-                          ) : null;
-                        })()}
+                        {photoKeys.length > 0 && (
+                          <span className="text-xs bg-primary/10 text-primary px-1.5 py-0.5 rounded">
+                            {photoKeys.length} photo{photoKeys.length > 1 ? "s" : ""}
+                          </span>
+                        )}
                       </div>
                       <label className="cursor-pointer">
                         <input
@@ -374,8 +475,7 @@ function DossierPage() {
                           className="hidden"
                           onChange={(e) => {
                             const files = Array.from(e.target.files || []);
-                            const existingPhotoKeys = Object.keys(dossier.docs).filter((k) => k.startsWith("photos_degats"));
-                            const nextIndex = existingPhotoKeys.length + 1;
+                            const nextIndex = getNextPhotoIndex();
                             files.forEach((file, i) => {
                               const slotKey = `photos_degats_${nextIndex + i}`;
                               uploadMutation.mutate(
@@ -393,7 +493,6 @@ function DossierPage() {
                       </label>
                     </div>
                     {(() => {
-                      const photoKeys = Object.keys(dossier.docs).filter((k) => k.startsWith("photos_degats")).sort();
                       if (photoKeys.length === 0) {
                         return (
                           <p className="text-xs text-muted-foreground text-center py-3 italic">
@@ -402,33 +501,8 @@ function DossierPage() {
                         );
                       }
                       return (
-                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                          {photoKeys.map((k) => {
-                            const photoState = dossier.docs[k] || {};
-                            const isDeleting = deleteDocMutation.isPending &&
-                              (deleteDocMutation.variables as { docKey: string })?.docKey === k;
-                            return (
-                              <div key={k} className="relative group rounded-md border overflow-hidden bg-card">
-                                {isDeleting && (
-                                  <div className="absolute inset-0 bg-background/70 flex items-center justify-center z-10">
-                                    <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                                  </div>
-                                )}
-                                <div className="flex items-center gap-2 px-3 py-2">
-                                  <Camera className="h-4 w-4 text-muted-foreground shrink-0" />
-                                  <span className="text-xs truncate flex-1">{photoState.fileName ?? k}</span>
-                                  <button
-                                    type="button"
-                                    onClick={() => handleDeleteDoc(k as DocKey)}
-                                    className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive p-0.5"
-                                    aria-label="Supprimer cette photo"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                          {photoKeys.map((k) => renderPhotoCard(k))}
                         </div>
                       );
                     })()}
@@ -455,12 +529,23 @@ function DossierPage() {
                         key={k}
                         docKey={k}
                         state={dossier.docs[k] || {}}
-                        isUploading={uploadMutation.isPending && uploadMutation.variables?.docKey === k}
+                        isUploading={
+                          (uploadMutation.isPending && uploadMutation.variables?.docKey === k) ||
+                          (deleteDocMutation.isPending && deleteDocMutation.variables?.docKey === k)
+                        }
                         onChange={(file?: File) =>
                           uploadMutation.mutate(
                             { id: dossier.id, docKey: k, file },
                             {
                               onError: () => toast.error("Erreur lors de l'envoi du document."),
+                            }
+                          )
+                        }
+                        onDelete={() =>
+                          deleteDocMutation.mutate(
+                            { id: dossier.id, docKey: k },
+                            {
+                              onError: () => toast.error("Erreur lors de la suppression du document."),
                             }
                           )
                         }
@@ -484,10 +569,7 @@ function DossierPage() {
                         className="hidden"
                         onChange={(e) => {
                           const files = Array.from(e.target.files || []);
-                          const existingPhotoKeys = Object.keys(dossier.docs).filter((k) =>
-                            k.startsWith("photos_degats")
-                          );
-                          const nextIndex = existingPhotoKeys.length + 1;
+                          const nextIndex = getNextPhotoIndex();
                           files.forEach((file, i) => {
                             const slotKey = `photos_degats_${nextIndex + i}`;
                             uploadMutation.mutate(
@@ -507,9 +589,6 @@ function DossierPage() {
 
                   {/* Galerie des photos uploadées */}
                   {(() => {
-                    const photoKeys = Object.keys(dossier.docs)
-                      .filter((k) => k.startsWith("photos_degats"))
-                      .sort();
                     if (photoKeys.length === 0) {
                       return (
                         <p className="text-xs text-muted-foreground text-center py-4 italic">
@@ -518,33 +597,8 @@ function DossierPage() {
                       );
                     }
                     return (
-                      <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                        {photoKeys.map((k) => {
-                          const photoState = dossier.docs[k] || {};
-                          const isDeleting = deleteDocMutation.isPending &&
-                            (deleteDocMutation.variables as { docKey: string })?.docKey === k;
-                          return (
-                            <div key={k} className="relative group rounded-md border overflow-hidden bg-card">
-                              {isDeleting && (
-                                <div className="absolute inset-0 bg-background/70 flex items-center justify-center z-10">
-                                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                                </div>
-                              )}
-                              <div className="flex items-center gap-2 px-3 py-2">
-                                <Camera className="h-4 w-4 text-muted-foreground shrink-0" />
-                                <span className="text-xs truncate flex-1">{photoState.fileName ?? k}</span>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteDoc(k as DocKey)}
-                                  className="opacity-0 group-hover:opacity-100 transition-opacity text-muted-foreground hover:text-destructive p-0.5"
-                                  aria-label="Supprimer cette photo"
-                                >
-                                  <X className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
+                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2">
+                        {photoKeys.map((k) => renderPhotoCard(k))}
                       </div>
                     );
                   })()}
@@ -722,10 +776,6 @@ function ReportView({
               <RefreshCw className="h-4 w-4 mr-1.5" />
               Relancer tout
             </Button>
-            <Button variant="outline" onClick={() => window.print()}>
-              <Printer className="h-4 w-4 mr-1.5" />
-              Exporter
-            </Button>
           </div>
         </div>
       </Card>
@@ -795,11 +845,10 @@ function ReportView({
           ) : (
             <Card className="p-0 overflow-hidden">
               <div className="grid grid-cols-12 px-5 py-3 border-b bg-muted/40 text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                <div className="col-span-4">Zone / poste</div>
-                <div className="col-span-2 text-center">Déclaré (Constat)</div>
+                <div className="col-span-5">Zone / poste</div>
                 <div className="col-span-2 text-center">Visuel (Photo)</div>
                 <div className="col-span-2 text-center">Facturé</div>
-                <div className="col-span-1 text-right">Montant</div>
+                <div className="col-span-2 text-right">Montant</div>
                 <div className="col-span-1 text-right">État</div>
               </div>
               {report.damageMapping.map((m, i) => (
@@ -809,14 +858,7 @@ function ReportView({
                     m.ok ? "" : "bg-destructive/5"
                   }`}
                 >
-                  <div className="col-span-4 font-medium">{m.zone}</div>
-                  <div className="col-span-2 text-center">
-                    {m.declared ? (
-                      <CheckCircle2 className="h-4 w-4 text-success inline" />
-                    ) : (
-                      <span className="text-destructive text-xs">Non</span>
-                    )}
-                  </div>
+                  <div className="col-span-5 font-medium">{m.zone}</div>
                   <div className="col-span-2 text-center">
                     {m.visible === true ? (
                       <CheckCircle2 className="h-4 w-4 text-success inline" />
@@ -833,7 +875,7 @@ function ReportView({
                       <span className="text-destructive text-xs">Non</span>
                     )}
                   </div>
-                  <div className="col-span-1 text-right tabular-nums text-muted-foreground text-xs">
+                  <div className="col-span-2 text-right tabular-nums text-muted-foreground text-xs whitespace-nowrap">
                     {m.montant ? `${m.montant.toFixed(3)} TND` : "—"}
                   </div>
                   <div className="col-span-1 text-right">

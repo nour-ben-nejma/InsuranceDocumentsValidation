@@ -68,6 +68,36 @@ def _similarity(a: str, b: str) -> float:
     return SequenceMatcher(None, a, b).ratio()
 
 
+_ARABIC_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+_TUN_MARKERS = {"TUN", "TN", "TU"}
+
+
+def normalize_immatriculation(value: Optional[str]) -> str:
+    """
+    Normalise une immatriculation (notamment tunisienne) pour ignorer l'ordre
+    d'extraction OCR et les separateurs :
+      '7182 216 TUN', '7182 TUN 216', '216 TUN 7182', '216 تونس 7182'
+      -> '216-7182-TUN'
+    """
+    if not value:
+        return ""
+    text = str(value).translate(_ARABIC_DIGITS).upper().strip()
+    text = text.replace("تونس", " TUN ")
+    tokens = re.findall(r"[A-Z]+|\d+", text)
+    if not tokens:
+        return ""
+
+    alphas = ["TUN" if t in _TUN_MARKERS else t for t in tokens if t.isalpha()]
+    digits = [str(int(t)) for t in tokens if t.isdigit()]
+
+    # Plaque tunisienne standard : 2 groupes numeriques + marqueur TUN/TU/TN (optionnel)
+    if len(digits) == 2 and (not alphas or alphas == ["TUN"]):
+        d1, d2 = sorted(digits, key=int)
+        return f"{d1}-{d2}-TUN"
+
+    return "".join(tokens)
+
+
 def _names_match(name1: Optional[str], name2: Optional[str]) -> bool:
     # Si les deux noms sont dans des scripts differents (arabe vs latin),
     # on ne peut pas comparer : on suppose qu'ils sont coherents pour eviter
@@ -77,7 +107,10 @@ def _names_match(name1: Optional[str], name2: Optional[str]) -> bool:
     n1, n2 = _normalize_name(name1), _normalize_name(name2)
     if not n1 or not n2:
         return True  # absence de donnee -> pas de contradiction
-    return _similarity(n1, n2) >= SIMILARITY_THRESHOLD
+    # Compare aussi les mots tries pour accepter l'ordre inverse Nom/Prenom <-> Prenom/Nom
+    s1 = " ".join(sorted(n1.split()))
+    s2 = " ".join(sorted(n2.split()))
+    return max(_similarity(n1, n2), _similarity(s1, s2)) >= SIMILARITY_THRESHOLD
 
 
 def check_identity_coherence(normalized_dossier: Dict[str, Any]) -> List[Dict]:
@@ -156,8 +189,8 @@ def check_identity_coherence(normalized_dossier: Dict[str, Any]) -> List[Dict]:
         immat_constat = constat.get("immatriculation_a")
         immat_carte_grise = carte_grise.get("immatriculation")
         if immat_constat and immat_carte_grise:
-            n1 = re.sub(r"[^A-Za-z0-9]", "", str(immat_constat)).upper()
-            n2 = re.sub(r"[^A-Za-z0-9]", "", str(immat_carte_grise)).upper()
+            n1 = normalize_immatriculation(immat_constat)
+            n2 = normalize_immatriculation(immat_carte_grise)
             if n1 and n2 and n1 != n2:
                 msg = (f"L'immatriculation dans le constat ('{immat_constat}') "
                        f"ne correspond pas a celle de la carte grise ('{immat_carte_grise}').")
