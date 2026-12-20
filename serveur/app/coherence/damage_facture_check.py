@@ -9,6 +9,7 @@ Vérifie la cohérence à 3 voies entre :
 3. Les réparations facturées (facture)
 """
 
+import ast
 import re
 import unicodedata
 from typing import Any, Dict, List, Optional
@@ -45,25 +46,71 @@ def _normalize_text(text: Any) -> str:
     text = re.sub(r"[^\w\s/.-]", "", text)
     return text
 
+def parse_amount_string(val: Any) -> float:
+    """Parse un montant texte ou numerique (formats tunisien/europeen/anglo-saxon)."""
+    if val is None or isinstance(val, bool):
+        return 0.0
+    if isinstance(val, (int, float)):
+        return float(val)
+
+    s = str(val).strip()
+    s = re.sub(r"(?i)\b(tnd|dt|eur|usd)\b", "", s)
+    s = s.replace("\u00a0", "").replace("\u202f", "").replace(" ", "")
+    m = re.search(r"-?\d[\d.,]*", s)
+    if not m:
+        return 0.0
+    num = m.group(0)
+
+    if "," in num and "." in num:
+        # Le dernier separateur est le separateur decimal
+        if num.rfind(",") > num.rfind("."):
+            num = num.replace(".", "").replace(",", ".")
+        else:
+            num = num.replace(",", "")
+    elif "," in num:
+        parts = num.split(",")
+        if len(parts) > 2:
+            # Plusieurs virgules : seule la derniere peut etre decimale si <= 3 chiffres
+            if len(parts[-1]) in (2, 3):
+                num = "".join(parts[:-1]) + "." + parts[-1]
+            else:
+                num = "".join(parts)
+        else:
+            num = num.replace(",", ".")
+    elif "." in num:
+        parts = num.split(".")
+        if len(parts) > 2:
+            if len(parts[-1]) in (2, 3):
+                num = "".join(parts[:-1]) + "." + parts[-1]
+            else:
+                num = "".join(parts)
+
+    try:
+        return float(num)
+    except ValueError:
+        return 0.0
+
+
+def normalize_tnd_amount(val: Any, is_line_item: bool = True) -> float:
+    """
+    Normalise un montant TND en corrigeant le cas frequent ou l'OCR/VLM
+    supprime la virgule des millimes tunisiens (ex: '580,000' -> 580000 -> 580.0).
+    """
+    had_decimal_sep = isinstance(val, str) and ("," in val or "." in val)
+    amount = parse_amount_string(val)
+    if is_line_item and not had_decimal_sep:
+        if amount >= 50000 and amount == int(amount) and int(amount) % 1000 == 0:
+            amount /= 1000.0
+    return amount
+
+
 def _extract_price(product_str: str) -> float:
     """Tente d'extraire un prix de la ligne de facturation."""
     normalized = product_str.replace(" ", "").replace("TND", "").replace("DT", "").replace("tnd", "").replace("dt", "")
     matches = re.findall(r"(\d+[\d.,]*)", normalized)
     if not matches:
         return 0.0
-    
-    last_match = matches[-1]
-    try:
-        last_match = last_match.replace(",", ".")
-        if last_match.count(".") > 1:
-            parts = last_match.split(".")
-            if len(parts[-1]) == 3:
-                last_match = "".join(parts[:-1]) + "." + parts[-1]
-            else:
-                last_match = last_match.replace(".", "")
-        return float(last_match)
-    except ValueError:
-        return 0.0
+    return normalize_tnd_amount(matches[-1], is_line_item=True)
 
 def build_damage_mapping(normalized_dossier: Dict[str, Any]) -> List[Dict[str, Any]]:
     """
@@ -81,15 +128,22 @@ def build_damage_mapping(normalized_dossier: Dict[str, Any]) -> List[Dict[str, A
     produits_facture = facture.get("produits") or []
     normalized_produits = []
     for p in produits_facture:
+        if isinstance(p, str) and p.strip().startswith("{"):
+            try:
+                parsed_p = ast.literal_eval(p)
+                if isinstance(parsed_p, dict):
+                    p = parsed_p
+            except (ValueError, SyntaxError):
+                pass
+
         if isinstance(p, dict):
             p_name = p.get("product_name") or ""
-            p_price = p.get("total_price")
-            if p_price is None:
-                p_price = p.get("unit_price")
-            try:
-                p_price = float(p_price) if p_price is not None else 0.0
-            except (ValueError, TypeError):
-                p_price = 0.0
+            raw_price = p.get("total_price")
+            if raw_price is None:
+                raw_price = p.get("total_amount")
+            if raw_price is None:
+                raw_price = p.get("unit_price")
+            p_price = normalize_tnd_amount(raw_price, is_line_item=True)
         else:
             p_name = str(p)
             p_price = _extract_price(p_name)

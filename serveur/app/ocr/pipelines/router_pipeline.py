@@ -39,10 +39,8 @@ _SCHEMA = {
 
 
 def _normalize_amount(val) -> float:
-    try:
-        return float(re.sub(r"[^\d.,]", "", str(val)).replace(" ", "").replace(",", "."))
-    except (ValueError, TypeError):
-        return 0.0
+    from app.coherence.damage_facture_check import parse_amount_string
+    return parse_amount_string(val)
 
 
 def _classify_document(image: Image.Image) -> str:

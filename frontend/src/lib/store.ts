@@ -142,8 +142,17 @@ export const useStore = create<Store>()(
   ),
 );
 
+export const REQUIRED_DOC_KEYS: DocKey[] = [
+  "carte_grise",
+  "cin",
+  "attestation",
+  "constat",
+  "facture",
+  "permis",
+];
+
 export function countUploaded(d: Dossier) {
-  return Object.values(d.docs).filter((s) => s.fileName || s.unavailable).length;
+  return REQUIRED_DOC_KEYS.filter((k) => d.docs[k]?.fileName || d.docs[k]?.unavailable).length;
 }
 
 // Deterministic mock report so the demo feels real without a backend.
