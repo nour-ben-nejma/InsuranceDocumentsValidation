@@ -98,6 +98,36 @@ export function useDeleteDocument() {
   });
 }
 
+export function useUpdateDossier() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async ({
+      id,
+      numero,
+      client,
+    }: {
+      id: string;
+      numero?: string;
+      client?: string;
+    }) => {
+      const res = await fetch(`${getDossiersApiUrl()}/${id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ numero, client }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.detail || "Failed to update dossier");
+      }
+      return res.json() as Promise<Dossier>;
+    },
+    onSuccess: (_, variables) => {
+      qc.invalidateQueries({ queryKey: ["dossiers"] });
+      qc.invalidateQueries({ queryKey: ["dossier", variables.id] });
+    },
+  });
+}
+
 export function useDeleteDossier() {
   const qc = useQueryClient();
   return useMutation({

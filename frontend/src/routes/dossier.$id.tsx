@@ -22,6 +22,7 @@ import {
   ChevronUp,
   Camera,
   ImagePlus,
+  Check,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
@@ -44,6 +45,7 @@ import {
   useAnalyzeDossier,
   useDeleteDocument,
   useDeleteDossier,
+  useUpdateDossier,
   useSaveExtracted,
   useReanalyseDossier,
   getDocumentViewUrl,
@@ -62,8 +64,11 @@ function DossierPage() {
   const reanalyseMutation = useReanalyseDossier();
   const deleteDocMutation = useDeleteDocument();
   const deleteDossierMutation = useDeleteDossier();
+  const updateDossierMutation = useUpdateDossier();
   const [step, setStep] = useState(0);
   const [showDocs, setShowDocs] = useState(false);
+  const [editingNumero, setEditingNumero] = useState(false);
+  const [numeroDraft, setNumeroDraft] = useState("");
   const replaceInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
   const analyzing = analyzeMutation.isPending;
@@ -136,6 +141,35 @@ function DossierPage() {
       );
     } catch {
       toast.error("Erreur lors de l'analyse. Vérifiez que le serveur backend est démarré.");
+    }
+  };
+
+  const startEditNumero = () => {
+    setNumeroDraft(dossier.numero);
+    setEditingNumero(true);
+  };
+
+  const cancelEditNumero = () => {
+    setEditingNumero(false);
+    setNumeroDraft(dossier.numero);
+  };
+
+  const saveEditNumero = async () => {
+    const trimmed = numeroDraft.trim();
+    if (!trimmed) {
+      toast.error("Le numéro de dossier ne peut pas être vide.");
+      return;
+    }
+    if (trimmed === dossier.numero) {
+      setEditingNumero(false);
+      return;
+    }
+    try {
+      await updateDossierMutation.mutateAsync({ id: dossier.id, numero: trimmed });
+      setEditingNumero(false);
+      toast.success("Numéro de dossier mis à jour.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Erreur lors de la modification du numéro.");
     }
   };
 
@@ -243,10 +277,73 @@ function DossierPage() {
 
         <div className="flex items-start justify-between mb-6 flex-wrap gap-4">
           <div>
-            <div className="flex items-center gap-3">
-              <h1 className="text-2xl font-semibold tracking-tight">
-                {dossier.numero}
-              </h1>
+            <div className="flex items-center gap-3 flex-wrap">
+              {editingNumero ? (
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    value={numeroDraft}
+                    onChange={(e) => setNumeroDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveEditNumero();
+                      } else if (e.key === "Escape") {
+                        cancelEditNumero();
+                      }
+                    }}
+                    maxLength={40}
+                    autoFocus
+                    disabled={updateDossierMutation.isPending}
+                    className="h-9 w-56 font-semibold"
+                    aria-label="Nouveau numéro de dossier"
+                  />
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="h-9 w-9 text-success hover:text-success"
+                    onClick={saveEditNumero}
+                    disabled={updateDossierMutation.isPending}
+                    title="Enregistrer le numéro"
+                    aria-label="Enregistrer le numéro"
+                  >
+                    {updateDossierMutation.isPending ? (
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Check className="h-4 w-4" />
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-9 w-9"
+                    onClick={cancelEditNumero}
+                    disabled={updateDossierMutation.isPending}
+                    title="Annuler"
+                    aria-label="Annuler"
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-1.5">
+                  <h1 className="text-2xl font-semibold tracking-tight">
+                    {dossier.numero}
+                  </h1>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 text-muted-foreground hover:text-foreground"
+                    onClick={startEditNumero}
+                    title="Modifier le numéro de dossier"
+                    aria-label="Modifier le numéro de dossier"
+                  >
+                    <Pencil className="h-4 w-4" />
+                  </Button>
+                </div>
+              )}
               <StatusBadge status={dossier.status} />
             </div>
             <p className="text-sm text-muted-foreground mt-1">

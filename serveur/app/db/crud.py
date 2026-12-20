@@ -56,6 +56,17 @@ def get_dossiers(db: Session):
 def get_dossier(db: Session, dossier_id: str):
     return db.query(DossierDB).filter(DossierDB.id == dossier_id).first()
 
+def update_dossier(db: Session, dossier_id: str, numero: str | None = None, client: str | None = None):
+    db_dossier = get_dossier(db, dossier_id)
+    if db_dossier:
+        if numero is not None and numero.strip():
+            db_dossier.numero = numero.strip()
+        if client is not None and client.strip():
+            db_dossier.client = client.strip()
+        db.commit()
+        db.refresh(db_dossier)
+    return db_dossier
+
 def update_doc_state(db: Session, dossier_id: str, doc_key: str, state: DocState):
     db_dossier = get_dossier(db, dossier_id)
     if db_dossier:
